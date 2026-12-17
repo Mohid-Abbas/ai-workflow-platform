@@ -1,28 +1,45 @@
-from typing import Any
-from pydantic import validator
-from pydantic_settings import BaseSettings
+from pathlib import Path
+
+from pydantic import AnyHttpUrl, Field, SecretStr
+from pydantic_settings import BaseSettings, SettingsConfigDict
+from sqlalchemy import URL
+
 
 class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(Path(__file__).resolve().parents[3] / ".env", ".env"),
+        case_sensitive=True,
+        extra="ignore",
+        env_ignore_empty=True,
+        hide_input_in_errors=True,
+    )
     PROJECT_NAME: str = "AI Workflow Automation Platform"
     API_V1_STR: str = "/api/v1"
-    SECRET_KEY: str = "YOUR_SUPER_SECRET_KEY_HERE"
-    ALGORITHM: str = "HS256"
-    ACCESS_TOKEN_EXPIRE_MINUTES: int = 30
-    
+    SECRET_KEY: SecretStr = Field(min_length=32)
+    ACCESS_TOKEN_EXPIRE_MINUTES: int = Field(default=30, gt=0)
+    WEBHOOK_SECRET: SecretStr | None = Field(default=None, min_length=32)
+    CORS_ORIGINS: list[str] = []
+    N8N_WEBHOOKS: dict[str, dict[str, AnyHttpUrl]] = {}
+
     POSTGRES_SERVER: str = "localhost"
     POSTGRES_USER: str = "postgres"
-    POSTGRES_PASSWORD: str = "password"
+    POSTGRES_PASSWORD: SecretStr | None = None
     POSTGRES_DB: str = "workflow_platform"
-    DATABASE_URL: str = ""
+    DATABASE_URL: str | None = None
 
-    @validator("DATABASE_URL", pre=True, always=True)
-    def assemble_db_connection(cls, v: str, values: dict[str, Any]) -> str:
-        if isinstance(v, str) and v:
-            return v
-        return f"postgresql://{values.get('POSTGRES_USER')}:{values.get('POSTGRES_PASSWORD')}@{values.get('POSTGRES_SERVER')}/{values.get('POSTGRES_DB')}"
+    @property
+    def database_url(self) -> str | URL:
+        if self.DATABASE_URL:
+            return self.DATABASE_URL
+        return URL.create(
+            "postgresql",
+            username=self.POSTGRES_USER,
+            password=self.POSTGRES_PASSWORD.get_secret_value()
+            if self.POSTGRES_PASSWORD
+            else None,
+            host=self.POSTGRES_SERVER,
+            database=self.POSTGRES_DB,
+        )
 
-    class Config:
-        env_file = ".env"
-        case_sensitive = True
 
 settings = Settings()
