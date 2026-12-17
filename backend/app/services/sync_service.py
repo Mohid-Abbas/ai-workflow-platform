@@ -1,11 +1,28 @@
-import logging
+import httpx
+from fastapi import HTTPException
 
-logger = logging.getLogger(__name__)
+from app.core.config import settings
 
-class SyncService:
-    def sync_data(self, source: str, destination: str):
-        logger.info(f"Starting sync from {source} to {destination}")
-        # Logic to sync data between services would go here
-        # e.g., fetch from API, insert into DB
-        logger.info("Sync completed successfully")
-        return {"status": "synced", "source": source, "destination": destination}
+
+def destination_for(email: str, target: str) -> str:
+    # Only operators can choose actual URLs. Workflow input selects a local alias.
+    url = settings.N8N_WEBHOOKS.get(email, {}).get(target)
+    if not url:
+        raise HTTPException(422, "No n8n destination configured for this target")
+    return str(url)
+
+
+def dispatch(url: str, payload: dict) -> int | None:
+    """Return only the HTTP status. Keep credentials and response bodies out of logs."""
+    try:
+        with httpx.stream(
+            "POST",
+            url,
+            json=payload,
+            timeout=10,
+            follow_redirects=False,
+            trust_env=False,
+        ) as response:
+            return response.status_code
+    except httpx.RequestError:
+        return None
