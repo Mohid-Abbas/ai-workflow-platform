@@ -1,89 +1,25 @@
 # ⚡ AI Workflow Automation Platform
 
-[![Python](https://img.shields.io/badge/Python-3.9+-blue.svg)](https://python.org)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.104+-009688.svg)](https://fastapi.tiangolo.com)
+[![Python](https://img.shields.io/badge/Python-3.11+-blue.svg)](https://python.org)
+[![FastAPI](https://img.shields.io/badge/FastAPI-0.168+-009688.svg)](https://fastapi.tiangolo.com)
 [![n8n](https://img.shields.io/badge/n8n-Workflow%20Automation-FF6D5A.svg)](https://n8n.io)
 [![PostgreSQL](https://img.shields.io/badge/PostgreSQL-15+-336791.svg)](https://postgresql.org)
 [![Docker](https://img.shields.io/badge/Docker-Ready-2496ED.svg)](https://docker.com)
 
-A enterprise workflow automation hub inspired by Zapier and Make.com, built with n8n, FastAPI, and PostgreSQL. Features intelligent routing, error handling, retry mechanisms, and comprehensive monitoring for 15+ service integrations.
-
-<!-- ![Automation Dashboard](./docs/dashboard.png) -->
-
-## 🌟 Key Features
-
-- **🔧 No-Code Automation Hub**: Visual workflow builder connecting 15+ services (Gmail, Slack, Notion, Google Sheets)
-- **🧠 Intelligent Routing**: Conditional logic with branching paths based on data triggers
-- **⚡ Robust Error Handling**: Automatic retry mechanisms with exponential backoff and failure alerts
-- **📊 Real-time Monitoring**: Dashboard for workflow analytics, execution logs, and performance metrics
-- **🔌 Webhook Integration**: HTTP trigger endpoints for external service callbacks
-- **🗄️ Data Persistence**: PostgreSQL storage for workflow states and execution history
-- **🚀 80% Efficiency Gain**: Automated data synchronization reducing manual processing time
+FastAPI stores workflows and delivery history in PostgreSQL and sends JSON to configured n8n webhooks. Each account has its own workflows, destinations, execution log and metrics. The four example n8n workflows need service credentials and destination settings before use.
 
 ## 🏗️ System Architecture
 
 ```mermaid
 graph LR
-    %% Direction: Left to Right
-
-    subgraph ClientLayer [Client Layer]
-        CL[React Dashboard / API Clients / Webhooks]
-    end
-
-    subgraph APIGateway [API Gateway]
-        direction LR
-        Auth[Auth Service <br/> JWT/OAuth2]
-        WebH[Webhook <br/> Handlers]
-        Anal[Analytics <br/> Endpoints]
-    end
-
-    subgraph WorkflowEngine [Workflow Engine - n8n]
-        direction LR
-        Trig[Triggers <br/> Cron/Webhook]
-        Logic[Logic Nodes <br/> If/Switch]
-        Act[Action Nodes <br/> Gmail/Slack/Gs]
-    end
-
-    subgraph DataLayer [Data Layer]
-        direction LR
-        PG[PostgreSQL <br/> Metadata]
-        RD[Redis <br/> Queue/Cache]
-        Ext[External APIs <br/> 15+ Services]
-    end
-
-    %% Connections
-    ClientLayer --> APIGateway
-    APIGateway --> WorkflowEngine
-    WorkflowEngine --> DataLayer
-
-    %% Styling to match the original "boxed" look
-    style ClientLayer fill:#1a1a1a,stroke:#fff,stroke-width:2px,color:#fff
-    style APIGateway fill:#1a1a1a,stroke:#fff,stroke-width:2px,color:#fff
-    style WorkflowEngine fill:#1a1a1a,stroke:#fff,stroke-width:2px,color:#fff
-    style DataLayer fill:#1a1a1a,stroke:#fff,stroke-width:2px,color:#fff
-
-    %% Internal Node Styling
-    style CL fill:#333,stroke:#ccc
-    style Auth fill:#333,stroke:#ccc
-    style WebH fill:#333,stroke:#ccc
-    style Anal fill:#333,stroke:#ccc
-    style Trig fill:#333,stroke:#ccc
-    style Logic fill:#333,stroke:#ccc
-    style Act fill:#333,stroke:#ccc
-    style PG fill:#333,stroke:#ccc
-    style RD fill:#333,stroke:#ccc
-    style Ext fill:#333,stroke:#ccc
+    Client[API client] -->|Bearer token| API[FastAPI]
+    Sender[Webhook sender] -->|Signed POST| API
+    API --> DB[(PostgreSQL)]
+    API -->|Configured POST| Engine[n8n]
+    Engine --> Services[Slack, Sheets and other services]
 ```
 
-## 🚀 Tech Stack
-
-- **Workflow Engine**: n8n (fair-code licensed automation)
-- **Backend API**: FastAPI (async Python)
-- **Database**: PostgreSQL (workflow persistence) + Redis (caching)
-- **Message Queue**: Redis Queue (background job processing)
-- **Monitoring**: Custom FastAPI endpoints + n8n built-in logs
-- **Authentication**: JWT tokens with OAuth2 integration
-- **Deployment**: Docker Compose (full stack containerization)
+Incoming webhook requests are logged separately. They do not automatically start a workflow. Redis is included in Compose for development and currently unused by the API.
 
 ## 📁 Project Structure
 
@@ -100,293 +36,144 @@ ai-workflow-platform/
 │   │   │   ├── config.py        # Environment settings
 │   │   │   └── database.py      # PostgreSQL connection
 │   │   └── services/
-│   │       ├── sync_service.py  # Data sync logic
+│   │       ├── sync_service.py  # n8n webhook delivery
 │   │       └── monitor_service.py # Execution tracking
 │   └── requirements.txt
 ├── n8n_workflows/
 │   ├── gmail_to_slack.json      # Email notification flow
 │   ├── notion_to_sheets.json    # Data backup flow
-│   ├── error_handling_template.json # Retry logic demo
+│   ├── error_handling_template.json # Bounded retries and email alert
 │   └── webhook_trigger.json     # HTTP endpoint flow
 ├── docker-compose.yml
-├── init-db.sql                  # PostgreSQL schema
+├── init-db.sql                  # Initial PostgreSQL users table
 └── README.md
 ```
 
 ## 🛠️ Setup & Installation
 
-### Prerequisites
-- Docker & Docker Compose
-- Or: Python 3.9+, PostgreSQL 15+, Redis, n8n CLI
+### Docker Compose
 
-### Quick Start (Docker)
+Run these commands from the repository root.
 
-1. **Clone repository**
-```bash
-git clone https://github.com/Mohid-Abbas/ai-workflow-platform.git
-cd ai-workflow-platform
-```
+1. Copy `.env.example` to `.env`. Generate separate random values for `SECRET_KEY` and `POSTGRES_PASSWORD`. For example, run the following command once per value.
 
-2. **Configure environment**
-```bash
-cp .env.example .env
-# Edit .env with your database and n8n credentials
-```
+   ```bash
+   python -c "import secrets; print(secrets.token_hex(32))"
+   ```
 
-3. **Start services**
-```bash
-docker-compose up -d
-```
+   Set a third independent value for `WEBHOOK_SECRET` to enable signed incoming requests. Signing keys must be at least 32 characters. Keep secrets out of Git.
 
-4. **Access services**
-    - FastAPI Docs: http://localhost:8000/docs
-    - n8n Editor: http://localhost:5678
-    - Dashboard: http://localhost:8000/dashboard
+2. Start the services and create an API account. The command prompts for a password of at least 12 characters.
 
-Services included:
-- FastAPI backend (port 8000)
-- PostgreSQL (port 5432)
-- Redis (port 6379)
-- n8n automation server (port 5678)
+   ```bash
+   docker compose up -d --build
+   docker compose exec backend python -m app.create_user alice@example.com
+   ```
 
-### Manual Setup
+3. Open [API docs](http://localhost:8000/docs), select **Authorize**, and enter your email in the username field and your password. Check [database health](http://localhost:8000/health). The legacy `/dashboard` link redirects to the API docs.
 
-1. **Install Python dependencies**
+4. Set up the owner account in the [n8n editor](http://localhost:5678). This account is separate from the API login. Import a JSON template from `n8n_workflows/`, configure its credentials and resources, and publish it to use its production trigger.
+
+Compose publishes ports on loopback only. PostgreSQL uses port 5432 and Redis uses 6379. For browser clients on other origins, set `CORS_ORIGINS` to a JSON array of trusted origins.
+
+### Upgrading an existing installation
+
+- Back up your database. Keep the existing PostgreSQL credentials until you rotate them in PostgreSQL itself. Editing `.env` alone does not update a persistent database.
+- Replace the previous example secret. The fixed demo login and `dummy_token` no longer work. To keep ownership of workflows under the old seeded account, use `docker compose exec backend python -m app.create_user admin@example.com --reset`. Use the same flag to reset other existing passwords. A password reset invalidates that account's tokens.
+- API startup replaces the old unique `ix_webhooks_endpoint` index with a non-unique index, preserving previous deliveries. Update senders to use signatures as described below.
+
+### Local Python development
+
+Use Python 3.11 in an activated virtual environment. Set `SECRET_KEY` in the root `.env` file. For a local SQLite database, set `DATABASE_URL=sqlite:///./local.sqlite3`. For PostgreSQL, configure the `POSTGRES_*` values and create the database first. The account needs permission to create tables and indexes.
+
 ```bash
 cd backend
-pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
+python -m app.create_user alice@example.com
+python -m uvicorn app.main:app --reload
 ```
 
-2. **Setup PostgreSQL**
-```sql
-CREATE DATABASE workflow_platform;
-CREATE USER admin WITH PASSWORD 'password';
-GRANT ALL PRIVILEGES ON DATABASE workflow_platform TO admin;
+Run `python -m pytest -q` from the repository root or the backend directory. Tests use temporary SQLite databases and simulated n8n responses.
+
+## 🔌 Running a workflow
+
+Set `N8N_WEBHOOKS` in the root `.env` file to map a lower-case login email and a destination name to a production n8n webhook. Use `localhost` in place of `n8n` when running the API outside Compose. Replace the example paths with your own.
+
+```dotenv
+N8N_WEBHOOKS='{"alice@example.com":{"alerts":"http://n8n:5678/webhook/incoming_webhook","sync":"http://n8n:5678/webhook/sync"}}'
 ```
 
-3. **Run migrations**
-```bash
-python init_db.py
-```
+Recreate the backend with `docker compose up -d backend` or restart the local API after configuration changes. Only grant access to destinations that can safely accept JSON supplied by that account. Keep n8n credentials in n8n.
 
-4. **Start services**
-```bash
-python -m app.main
-```
+1. Sign in using the API docs or send a form with `username` and `password` to `POST /api/v1/auth/token`. Pass the returned access token as `Authorization: Bearer <token>`. The default lifetime is 30 minutes.
+2. Send this body to `POST /api/v1/workflows/`.
 
-5. **Start n8n server**
-```bash
-n8n start
-```
+   ```json
+   {
+     "name": "Priority alert",
+     "config": {
+       "target": "alerts",
+       "payload": {"priority": "high"}
+     }
+   }
+   ```
 
-6. **Access services**
-```bash
-# Terminal 1: FastAPI
-uvicorn app.main:app --reload
+3. Call `POST /api/v1/workflows/{id}/execute` with the returned ID. A draft can have an empty configuration. Execution requires a configured target. The API returns 422 for missing targets and 502 for unsuccessful delivery.
 
-# Terminal 2: n8n
-n8n start
+A successful execution means n8n returned HTTP 2xx. If n8n responds immediately, downstream steps may still fail. Check the n8n execution log for their outcome. A timeout can occur after the receiver accepts the request, so check before retrying.
 
-# Terminal 3: Redis (if not using Docker)
-redis-server
-```
+| Endpoint | Behavior |
+| --- | --- |
+| `GET /api/v1/workflows/` | List your workflows with `skip` and `limit` (1–100) |
+| `GET /api/v1/workflows/{id}` | Read one workflow |
+| `PUT /api/v1/workflows/{id}` | Replace the name and configuration |
+| `DELETE /api/v1/workflows/{id}` | Delete the workflow and its execution history |
+| `GET /api/v1/analytics/executions` | Latest 50 executions, newest first |
+| `GET /api/v1/analytics/metrics` | Total executions, failures and success fraction among completed runs |
+| `POST /api/v1/analytics/sync` | Send `source` and `destination` query values to the configured `sync` webhook. Defaults are `postgres` and `sheets`. Supply your own sync workflow. |
 
-## 🔌 Core Integrations
+### Receiving signed webhooks
 
-### Pre-built Workflows (n8n JSON included)
-
-**📧 Gmail → Slack Notifications**
-- Trigger: New email with specific label
-- Action: Send formatted notification to Slack channel
-- Error Handling: Retry 3x, then send failure email
-
-**📝 Notion → Google Sheets Backup**
-- Trigger: Database update in Notion
-- Transform: Map Notion properties to sheet columns
-- Action: Append row to Google Sheets
-- Conditional Logic: Skip if "Archived" status
-
-**🎫 Webhook → Multi-Channel Alert**
-- Trigger: HTTP POST from external system
-- Routing:
-  - If priority=High → Slack + Email + SMS
-  - If priority=Low → Email only
-- Error Handling: Dead letter queue after 5 failures
-
-**📊 Scheduled Data Sync**
-- Trigger: Cron job (every hour)
-- Extract: Query PostgreSQL analytics table
-- Transform: Aggregate metrics
-- Load: Upload to Google Sheets dashboard
-
-## 📊 API Endpoints
-
-### Workflow Management
-
-```http
-GET    /api/v1/workflows              # List all workflows
-POST   /api/v1/workflows              # Create new workflow
-GET    /api/v1/workflows/{id}         # Get workflow details
-DELETE /api/v1/workflows/{id}         # Delete workflow
-POST   /api/v1/workflows/{id}/execute # Trigger manually
-```
-
-### Webhook Receivers
-
-```http
-POST   /webhooks/incoming/{token}     # External service callbacks
-GET    /webhooks/status/{id}          # Check delivery status
-```
-
-### Analytics & Monitoring
-
-```http
-GET    /api/v1/analytics/executions   # Execution history
-GET    /api/v1/analytics/metrics      # Success/failure rates
-GET    /api/v1/logs/{workflow_id}     # Detailed logs
-```
-
-### Example: Create Workflow
-
-```http
-POST /api/v1/workflows
-Content-Type: application/json
-Authorization: Bearer <jwt_token>
-
-{
-  "name": "Email to Slack Bridge",
-  "type": "n8n",
-  "trigger": {
-    "type": "webhook",
-    "path": "/incoming/email"
-  },
-  "actions": [
-    {"service": "slack", "channel": "#alerts"},
-    {"service": "logging", "level": "info"}
-  ],
-  "error_policy": {
-    "retry_count": 3,
-    "retry_interval": 300,
-    "fallback_action": "email_admin"
-  }
-}
-```
-
-## 🧠 Error Handling & Reliability
-
-### Retry Mechanism
-
-```python
-# Exponential backoff strategy
-def execute_with_retry(task, max_retries=3):
-    for attempt in range(max_retries):
-        try:
-            return task.execute()
-        except TemporaryError as e:
-            wait_time = 2 ** attempt  # 1s, 2s, 4s
-            time.sleep(wait_time)
-        except PermanentError as e:
-            send_alert(f"Workflow failed: {e}")
-            break
-    move_to_dead_letter_queue(task)
-```
-
-### Circuit Breaker Pattern
-- If error rate > 50% in 5 minutes, pause workflow
-- Send notification to admin
-- Auto-resume after 15 minutes or manual override
-
-## 📸 Screenshots
-
-Add these screenshots to your repo:
-
-**1. n8n Workflow Canvas**
-
-![n8n Workflow Canvas](./docs/n8n-canvas.png)
-
-Example of Gmail to Slack workflow with conditional logic
-
-**2. FastAPI Dashboard**
-
-![FastAPI Dashboard](./docs/api-dashboard.svg)
-
-Real-time execution monitoring and analytics
-
-**3. Webhook Logs**
-
-![Webhook Logs](./docs/webhook-logs.svg)
-
-Detailed request/response logging for debugging
-
-**4. Database Schema**
-
-```sql
--- Key tables structure
-workflows   (id, name, config, created_at)
-executions  (id, workflow_id, status, started_at, completed_at)
-webhooks    (id, endpoint, payload, status_code, retry_count)
-```
-
-## 🎯 Performance Metrics
-
-Based on testing with 1000+ workflow executions:
-- **Average Execution Time**: 245ms
-- **Success Rate**: 99.2% (with retry logic)
-- **Throughput**: 50 workflows/minute
-- **Manual Time Saved**: 80% reduction in data entry tasks
-
-## 🚀 Advanced Features
-
-### 1. Webhook Signature Verification
+Use a public source label for `{token}` in `POST /webhooks/incoming/{token}`. The sender and API share `WEBHOOK_SECRET`. The example uses the exact bytes sent and signs the source label too.
 
 ```python
 import hmac
-import hashlib
+import os
 
-def verify_webhook(payload, signature, secret):
-    expected = hmac.new(
-        secret.encode(),
-        payload.encode(),
-        hashlib.sha256
-    ).hexdigest()
-    return hmac.compare_digest(f"sha256={expected}", signature)
+import httpx
+
+source = "alerts"
+body = b'{"priority":"high"}'
+key = os.environ["WEBHOOK_SECRET"].encode()
+digest = hmac.digest(key, source.encode() + b"." + body, "sha256").hex()
+response = httpx.post(
+    f"http://localhost:8000/webhooks/incoming/{source}",
+    content=body,
+    headers={"Content-Type": "application/json", "X-Signature": "sha256=" + digest},
+)
+response.raise_for_status()
+delivery = response.json()
+status = httpx.get(
+    f"http://localhost:8000/webhooks/status/{delivery['id']}",
+    headers={"X-Receipt": delivery["receipt"]},
+)
+print(status.json())
 ```
 
-### 2. Dynamic Data Mapping
-- JSONPath support for nested data extraction
-- Template engine (Jinja2) for custom transformations
-- Schema validation using Pydantic
+Each accepted delivery gets its own ID and receipt, including retries. The receipt confirms storage. Protect it like a credential. Rotating the webhook secret invalidates existing receipts.
 
-### 3. WebSocket Real-time Updates
-- Frontend receives live execution updates without polling
+## n8n templates
 
-## 🌐 Deployment Options
+- **Gmail to Slack** polls for messages and posts the subject. Set up Gmail, Slack, the channel and any desired filters.
+- **Notion to Sheets** watches page updates. Choose the Notion database and configure the destination spreadsheet and column mapping.
+- **Webhook Logic** routes POST requests by lowercase `priority`. Configure the Slack channel for `high` and the spreadsheet for `low`.
+- **Error Handling Template** makes up to three HTTP attempts, five seconds apart, and routes errors to email. Set the request URL, SMTP credentials, sender and recipient.
 
-### Local Development
+## 📸 Screenshots and design examples
 
-```bash
-docker-compose up -d
-```
+![n8n Workflow Canvas](./docs/n8n-canvas.png)
 
-### Production (AWS)
-- **ECS/Fargate**: For FastAPI backend
-- **RDS**: Managed PostgreSQL
-- **ElastiCache**: Redis cluster
-- **EC2/Docker**: n8n instance
-- **ALB**: Application Load Balancer with SSL
-
-### Production (Render/Railway)
-Standard Docker deployment supported.
-
-## 📚 Learning Outcomes
-
-This project demonstrates skills:
-- **Workflow Orchestration**: Designing fault-tolerant automation pipelines
-- **API Integration**: Connecting disparate services via REST APIs and webhooks
-- **Database Design**: Schema optimization for high-throughput logging
-- **Error Handling**: Graceful degradation and retry strategies
-- **Monitoring**: Building observability into distributed systems
-- **n8n Proficiency**: Enterprise automation tool expertise
+The [dashboard](./docs/api-dashboard.svg) and [webhook log](./docs/webhook-logs.svg) illustrations are design examples. The running API exposes JSON and interactive documentation.
 
 ## 🔮 Future Enhancements
 
