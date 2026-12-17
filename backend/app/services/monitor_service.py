@@ -1,20 +1,26 @@
+from sqlalchemy import func
 from sqlalchemy.orm import Session
-from app.models import Execution
-from app.core.database import SessionLocal
 
-class MonitorService:
-    def check_health(self):
-        return {"status": "ok", "database": "connected"}
+from app.models import Execution, Workflow
 
-    def get_stats(self):
-        db: Session = SessionLocal()
-        try:
-            total_executions = db.query(Execution).count()
-            failed_executions = db.query(Execution).filter(Execution.status == "failed").count()
-            return {
-                "total_executions": total_executions,
-                "failed_executions": failed_executions,
-                "success_rate": 1.0 - (failed_executions / total_executions) if total_executions > 0 else 0
-            }
-        finally:
-            db.close()
+
+def user_executions(db: Session, owner_id: int):
+    return db.query(Execution).join(Workflow).filter(Workflow.owner_id == owner_id)
+
+
+def get_stats(db: Session, owner_id: int) -> dict:
+    total, successful, failed = (
+        user_executions(db, owner_id)
+        .with_entities(
+            func.count(Execution.id),
+            func.count().filter(Execution.status == "success"),
+            func.count().filter(Execution.status == "failed"),
+        )
+        .one()
+    )
+    finished = successful + failed
+    return {
+        "total_executions": total,
+        "failed_executions": failed,
+        "success_rate": successful / finished if finished else 0,
+    }
