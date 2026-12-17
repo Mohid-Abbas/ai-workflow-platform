@@ -2,16 +2,6 @@
     "name": "Notion to Google Sheets",
     "nodes": [
         {
-            "parameters": {},
-            "name": "Start",
-            "type": "n8n-nodes-base.start",
-            "typeVersion": 1,
-            "position": [
-                250,
-                300
-            ]
-        },
-        {
             "parameters": {
                 "pollTimes": {
                     "item": [
@@ -20,7 +10,7 @@
                         }
                     ]
                 },
-                "event": "pagedUpdate"
+                "event": "pagedUpdatedInDatabase"
             },
             "name": "Notion Trigger",
             "type": "n8n-nodes-base.notionTrigger",
@@ -45,17 +35,6 @@
         }
     ],
     "connections": {
-        "Start": {
-            "main": [
-                [
-                    {
-                        "node": "Notion Trigger",
-                        "type": "main",
-                        "index": 0
-                    }
-                ]
-            ]
-        },
         "Notion Trigger": {
             "main": [
                 [
