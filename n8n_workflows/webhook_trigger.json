@@ -4,7 +4,8 @@
         {
             "parameters": {
                 "path": "incoming_webhook",
-                "options": {}
+                "options": {},
+                "httpMethod": "POST"
             },
             "name": "Webhook",
             "type": "n8n-nodes-base.webhook",
@@ -22,11 +23,14 @@
                 "rules": {
                     "rules": [
                         {
-                            "value2": "high"
+                            "value2": "high",
+                            "operation": "equal",
+                            "output": 0
                         },
                         {
                             "value2": "low",
-                            "output": 1
+                            "output": 1,
+                            "operation": "equal"
                         }
                     ]
                 }
@@ -42,7 +46,10 @@
         {
             "parameters": {
                 "channel": "urgent-alerts",
-                "text": "High Priority Alert!"
+                "text": "High Priority Alert!",
+                "resource": "message",
+                "operation": "post",
+                "otherOptions": {}
             },
             "name": "Slack (Urgent)",
             "type": "n8n-nodes-base.slack",
@@ -54,7 +61,8 @@
         },
         {
             "parameters": {
-                "options": {}
+                "options": {},
+                "operation": "append"
             },
             "name": "Log Info",
             "type": "n8n-nodes-base.googleSheets",
